@@ -1,5 +1,11 @@
 # Token Radar — token-radar-01
 
+[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![rank](https://make.fun/badge/token-radar-01/Ryuxyz/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![reward](https://make.fun/badge/token-radar-01/Ryuxyz/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+
+Entered on [make.fun](https://make.fun/bounty/token-radar-01) — "Build the best token launch radar", $1,325 in USDC.
+
 The best token launch radar: a board of the pre-token protocols in the sealed
 DefiLlama snapshot, ranked by an implied value the model derives from the
 snapshot's own figures, with a farm plan for every row.
@@ -69,3 +75,7 @@ default, writes `board.json`, `data.js`, `dashboard/`, `screenshots/` and
 
 Snapshot: DefiLlama `https://api.llama.fi/protocols`, fetched 2026-11-14T01:18:33Z.
 License: MIT.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=rapid-sparrow&utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
