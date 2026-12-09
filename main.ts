@@ -21,7 +21,7 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts';
+import { boardIssue, buildRadar, categorySummary, dataScript, impliedRange, parseSnapshot, topRankStable } from './lib/model.ts';
 import type { PickInfo } from './lib/model.ts';
 import { buildDossier } from './vendor/makefun-board.ts';
 
@@ -75,6 +75,26 @@ if (issue !== null) {
   process.stderr.write(`token radar: the model wrote a board the gate refuses: ${issue}\n`);
   process.exit(1);
 }
+
+// The board is written as the model scores it, but the run reports how much of
+// the top of the board is the model's one estimated input: the top three are
+// re-scored with the base multiple scaled by 0.75 and 1.25, and the pick's
+// implied value is reported as a range across the sensitivity grid, not a
+// single number. Nothing here writes to /output: the board stays byte-identical.
+const stability = topRankStable(snapshot, radar.model);
+const pickProto = snapshot.protocols.find((p) => p.slug === PICK.slug);
+const pickRange = pickProto === undefined ? null : impliedRange(pickProto, snapshot.as_of, radar.model);
+const categories = categorySummary(board);
+process.stdout.write(
+  `token radar: top-3 ${stability.stable ? 'stable' : 'NOT stable'} under a multiple of 0.75x and 1.25x\n` +
+    (pickRange === null
+      ? ''
+      : `token radar: pick implied range $${pickRange.low.toLocaleString('en-US')}–$${pickRange.high.toLocaleString('en-US')} across the sensitivity grid\n`) +
+    `token radar: largest categories by implied value: ${categories
+      .slice(0, 3)
+      .map((c) => `${c.category} (${c.rows} rows, $${c.total_implied_usd.toLocaleString('en-US')})`)
+      .join('; ')}\n`,
+);
 
 mkdirSync(out, { recursive: true });
 

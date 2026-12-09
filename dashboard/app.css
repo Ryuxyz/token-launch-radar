@@ -106,3 +106,18 @@ tbody tr[data-selected="true"] { background: #26200c; }
   .equation { grid-template-columns: 1fr 1fr; }
   .field input, .field select { min-width: 0; width: 100%; }
 }
+
+/* Sensitivity grid in the detail dialog: same table, narrower numbers. */
+.sensitivity th, .sensitivity td { font-size: 13px; }
+.sensitivity th[scope="row"] { font-weight: 600; color: var(--muted); white-space: nowrap; }
+/* Keyboard walk: the focused board row is as visible as the hovered one. */
+tbody tr:focus-visible { background: var(--panel-2); outline: 2px solid var(--gold); outline-offset: -2px; }
+/* Print: the board is the document, the controls are not. */
+@media print {
+  body { background: #fff; color: #111; }
+  .controls, .pick .button, .close, .skip { display: none; }
+  .panel, .fact, .pick { border-color: #999; background: #fff; }
+  .lede, .pick, .panel { break-inside: avoid; }
+  tbody tr { cursor: default; }
+  .implied .bar i { background: #888; }
+}

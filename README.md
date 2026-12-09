@@ -25,6 +25,30 @@ days — the largest pre-token TVL of the three curator giants and the steadiest
 of them. The model ranks it #2 (Steakhouse Financial #1, on age); the pick is a
 judgement call on the live trend, not the model's rank, and the dashboard says so.
 
+## Reading the board
+
+Every row carries the same six facts: rank, TVL, seven-day growth, age with
+no token, implied value, and a farm plan. The detail view (select any row)
+recomputes the row from the snapshot figures in the page and checks the number
+against board.json, then shows a sensitivity grid: the implied value when the
+base multiple moves ×0.75 and ×1.25 and when growth counts for nothing, half,
+or everything. A row that barely moves across the weights earns its rank on
+TVL and age alone; a row that collapses at weight 0 earns it on a hot week.
+
+The board exports as CSV (the filtered rows, in the order the table shows
+them) and walks by keyboard: arrow keys move between rows, Enter or Space
+opens the detail view, Escape closes it. Print styles keep the board and hide
+the controls.
+
+## Stability
+
+The multiple is the model's one estimated input, so the run reports whether
+the top three keep their order when it is scaled by 0.75 and 1.25, and the
+pick's implied value as a range across the sensitivity grid rather than a
+single number. The board itself is the point estimate; the range is the
+honest error bar. Categories are also grouped by total implied value so the
+reader sees where the launch value concentrates.
+
 ## Run it
 
 ```sh

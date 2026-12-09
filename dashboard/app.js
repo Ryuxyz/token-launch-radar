@@ -210,7 +210,8 @@
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'tabs' }, pre, live)),
-      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : DATA.live.length + ' live-token protocols' })
+      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : DATA.live.length + ' live-token protocols' }),
+      el('button', { class: 'button', type: 'button', text: 'Export CSV', onclick: exportCsv })
     );
   }
 
@@ -316,6 +317,40 @@
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
+  // What the row is worth when the model's one estimated input moves: the
+  // implied value under the base multiple scaled by 0.75 and 1.25, crossed
+  // with a growth weight of 0, 0.5 and 1. The same arithmetic as impliedOf,
+  // shown as a grid so the reader sees how much of the rank is the multiple.
+  function sensitivitySection(row) {
+    var factors = [0.75, 1, 1.25];
+    var weights = [0, 0.5, 1];
+    var head = el('tr', null, el('th', { scope: 'col', text: 'Multiple × growth weight' }),
+      weights.map(function (w) { return el('th', { scope: 'col', class: 'num', text: 'weight ' + w }); }));
+    var body = el('tbody');
+    factors.forEach(function (f) {
+      var cells = weights.map(function (w) {
+        var tweaked = {
+          base_multiple: DATA.model.base_multiple * f, growth_weight: w,
+          growth_floor: DATA.model.growth_floor, growth_cap: DATA.model.growth_cap,
+          maturity_floor: DATA.model.maturity_floor, maturity_range: DATA.model.maturity_range,
+          maturity_days: DATA.model.maturity_days, unknown_age_days: DATA.model.unknown_age_days
+        };
+        return el('td', { class: 'num', text: fmtUsd(impliedOf(row, tweaked)) });
+      });
+      body.appendChild(el('tr', null, el('th', { scope: 'row', text: '× ' + f }), cells));
+    });
+    return el('section', { class: 'detail-section' },
+      el('h3', { text: 'Sensitivity: what the rank is made of' }),
+      el('div', { class: 'table-wrap' },
+        el('table', { class: 'sensitivity' },
+          el('caption', { class: 'sub', text: 'Implied value when the base multiple moves and when growth counts for nothing, half, or everything. The middle cell is the board’s number.' }),
+          el('thead', null, head), body
+        )
+      ),
+      el('p', { class: 'sub', text: 'A row that barely moves across the row of weights earns its rank on TVL and age alone; a row that collapses at weight 0 earns it on a hot week.' })
+    );
+  }
+
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
@@ -343,6 +378,7 @@
       ),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
+    dialog.appendChild(sensitivitySection(row));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Farm plan' }),
       el('ol', { class: 'steps' }, steps.map(function (s) {
@@ -357,6 +393,35 @@
     } else {
       dialog.setAttribute('open', '');
     }
+  }
+
+  function csvCell(value) {
+    var s = value === null || value === undefined ? '' : String(value);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  // The filtered board as a CSV download: rank, protocol, category, chains, TVL,
+  // seven-day change, age and implied value, in the order the table shows them.
+  // The file is built in the page from the data it already holds — no network —
+  // so the download is the same board the reader filtered, not a second copy.
+  function exportCsv() {
+    var list = sortedRows(rows());
+    var lines = ['rank,protocol,category,chains,tvl_usd,change_7d,age_days,implied_value_usd'];
+    list.forEach(function (r) {
+      lines.push([
+        r.rank, r.name, r.category || 'Other', (r.chains || []).join(' '),
+        r.tvl_usd, r.change_7d === null ? '' : r.change_7d,
+        r.age_days === null ? '' : r.age_days, r.implied_value_usd
+      ].map(csvCell).join(','));
+    });
+    var blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'token-radar-board.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
   function render() {
@@ -378,5 +443,18 @@
   render();
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && dialog.open) dialog.close();
+    // Arrow keys walk the visible board rows: the focused row opens with Enter
+    // or Space, the same keys every row already answers. Only on the pre-token
+    // board, never while the detail dialog is open or text is being typed.
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && state.tab === 'pre-token' && !dialog.open) {
+      var target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) return;
+      var visible = Array.prototype.slice.call(app.querySelectorAll('tbody tr[tabindex="0"]'));
+      if (visible.length === 0) return;
+      var at = visible.indexOf(document.activeElement);
+      var next = e.key === 'ArrowDown' ? Math.min(visible.length - 1, at + 1) : Math.max(0, at - 1);
+      e.preventDefault();
+      visible[next < 0 ? 0 : next].focus();
+    }
   });
 })();

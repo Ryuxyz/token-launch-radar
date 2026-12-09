@@ -539,3 +539,111 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
 export function dataScript(radar: RadarData): string {
   return `window.RADAR=${JSON.stringify(radar)};\n`;
 }
+
+/** One cell of the sensitivity grid: the implied value under a different multiple and growth weight. */
+export interface SensitivityScenario {
+  multiple_factor: number;
+  growth_weight: number;
+  implied_value_usd: number;
+}
+
+/**
+ * The implied value under nine what-if settings: the base multiple scaled by
+ * 0.75, 1 and 1.25, crossed with a growth weight of 0, 0.5 and 1. The board's
+ * ranking is a point estimate; the grid shows how much of it is the multiple
+ * and how much is the protocol's own growth and age. A protocol whose implied
+ * value barely moves when the growth weight is zero earns its rank on TVL and
+ * age alone; one that collapses without growth earns it on a hot week.
+ */
+export function sensitivityScenarios(
+  protocol: SnapshotProtocol,
+  asOf: string,
+  model: ModelConstants,
+): SensitivityScenario[] {
+  const scenarios: SensitivityScenario[] = [];
+  for (const multipleFactor of [0.75, 1, 1.25]) {
+    for (const growthWeight of [0, 0.5, 1]) {
+      const tweaked: ModelConstants = {
+        ...model,
+        base_multiple: model.base_multiple * multipleFactor,
+        growth_weight: growthWeight,
+      };
+      const { implied } = impliedValue(protocol, asOf, tweaked);
+      scenarios.push({ multiple_factor: multipleFactor, growth_weight: growthWeight, implied_value_usd: implied });
+    }
+  }
+  return scenarios;
+}
+
+/** The lowest and highest implied value across the sensitivity grid. */
+export function impliedRange(
+  protocol: SnapshotProtocol,
+  asOf: string,
+  model: ModelConstants,
+): { low: number; high: number } {
+  const scenarios = sensitivityScenarios(protocol, asOf, model);
+  let low = Number.POSITIVE_INFINITY;
+  let high = 0;
+  for (const s of scenarios) {
+    if (s.implied_value_usd < low) low = s.implied_value_usd;
+    if (s.implied_value_usd > high) high = s.implied_value_usd;
+  }
+  return { low, high };
+}
+
+/**
+ * Whether the board's top three keep their order when the base multiple is
+ * scaled by 0.75 and by 1.25. The multiple is the model's one estimated input,
+ * so a top three that flips on a small change to it would be a ranking of the
+ * estimate, not of the protocols. The check rebuilds the board under each
+ * scaled multiple and compares the top-three slug order with the board's own.
+ */
+export function topRankStable(snapshot: Snapshot, model: ModelConstants, places = 3): { stable: boolean; perturbed: string[][] } {
+  const base = buildBoard(snapshot, model).slice(0, places).map((r) => r.slug);
+  const perturbed: string[][] = [];
+  for (const factor of [0.75, 1.25]) {
+    const tweaked: ModelConstants = { ...model, base_multiple: model.base_multiple * factor };
+    perturbed.push(buildBoard(snapshot, tweaked).slice(0, places).map((r) => r.slug));
+  }
+  const stable = perturbed.every((top) => top.length === base.length && top.every((slug, i) => slug === base[i]));
+  return { stable, perturbed };
+}
+
+/** One category's share of the board: how many rows it holds and what they are worth together. */
+export interface CategoryShare {
+  category: string;
+  rows: number;
+  total_implied_usd: number;
+  best_slug: string;
+  best_implied_usd: number;
+}
+
+/**
+ * The board grouped by category, strongest total implied value first. The
+ * board ranks protocols, never categories, but the grouping tells the reader
+ * where the launch value concentrates — whether one kind of protocol holds
+ * most of the board's implied value or it is spread across many kinds.
+ */
+export function categorySummary(board: BoardRow[]): CategoryShare[] {
+  const byCategory = new Map<string, { rows: number; total: number; bestSlug: string; bestImplied: number }>();
+  for (const row of board) {
+    const category = row.category ?? 'Other';
+    const entry = byCategory.get(category) ?? { rows: 0, total: 0, bestSlug: '', bestImplied: 0 };
+    entry.rows += 1;
+    entry.total += row.implied_value_usd;
+    if (row.implied_value_usd > entry.bestImplied) {
+      entry.bestImplied = row.implied_value_usd;
+      entry.bestSlug = row.slug;
+    }
+    byCategory.set(category, entry);
+  }
+  return [...byCategory.entries()]
+    .map(([category, entry]) => ({
+      category,
+      rows: entry.rows,
+      total_implied_usd: entry.total,
+      best_slug: entry.bestSlug,
+      best_implied_usd: entry.bestImplied,
+    }))
+    .sort((a, b) => b.total_implied_usd - a.total_implied_usd || (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
+}
